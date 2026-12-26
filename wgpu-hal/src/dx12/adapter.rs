@@ -435,6 +435,7 @@ impl super::Adapter {
         } else {
             naga::back::hlsl::ShaderModel::V5_1
         };
+        let is_iris_xe = info.name.contains("Iris(R) Xe");
         let private_caps = super::PrivateCapabilities {
             instance_flags,
             workarounds,
@@ -447,10 +448,13 @@ impl super::Adapter {
             } else {
                 super::MemoryArchitecture::NonUnified
             },
-            heap_create_not_zeroed,
+            // Iris Xe leaves all-zero blocks of a texture unwritten and shows
+            // whatever the memory held before, so its memory has to start out
+            // zeroed. See https://github.com/gfx-rs/wgpu/issues/10651
+            heap_create_not_zeroed: heap_create_not_zeroed && !is_iris_xe,
             casting_fully_typed_format_supported,
             // See https://github.com/gfx-rs/wgpu/issues/3552
-            suballocation_supported: !info.name.contains("Iris(R) Xe"),
+            suballocation_supported: !is_iris_xe,
             shader_model,
             max_sampler_descriptor_heap_size,
             unrestricted_buffer_texture_copy_pitch_supported,
