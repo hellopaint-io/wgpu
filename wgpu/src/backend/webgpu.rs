@@ -917,13 +917,20 @@ fn map_wgt_limits(limits: webgpu_sys::GpuSupportedLimits) -> wgt::Limits {
     }
 }
 
-fn map_adapter_info(adapter_info: &webgpu_sys::GpuAdapterInfo) -> wgt::AdapterInfo {
+fn map_adapter_info(adapter_info: webgpu_sys::GpuAdapterInfo) -> wgt::AdapterInfo {
+    // Browsers that predate these attributes return `undefined`: Chrome has `GPUAdapter.info`
+    // since 127 and `GPUDevice.adapterInfo` since 132. Reading a field of it would throw.
+    let adapter_info = DefinedNonNullJsValue::new(adapter_info);
+    let adapter_info = adapter_info.as_deref();
+
     // TODO(https://github.com/gfx-rs/wgpu/issues/8819): populate more fields if/when possible
     wgt::AdapterInfo {
-        name: adapter_info.description().to_string(),
+        name: adapter_info
+            .map(|info| info.description())
+            .unwrap_or_default(),
         vendor: 0,
         device: 0,
-        device_type: if adapter_info.is_fallback_adapter() {
+        device_type: if adapter_info.is_some_and(|info| info.is_fallback_adapter()) {
             wgt::DeviceType::Cpu
         } else {
             wgt::DeviceType::Other
@@ -932,8 +939,8 @@ fn map_adapter_info(adapter_info: &webgpu_sys::GpuAdapterInfo) -> wgt::AdapterIn
         driver: String::new(),
         driver_info: String::new(),
         backend: wgt::Backend::BrowserWebGpu,
-        subgroup_min_size: adapter_info.subgroup_min_size(),
-        subgroup_max_size: adapter_info.subgroup_max_size(),
+        subgroup_min_size: adapter_info.map_or(0, |info| info.subgroup_min_size()),
+        subgroup_max_size: adapter_info.map_or(0, |info| info.subgroup_max_size()),
         transient_saves_memory: None,
         limit_bucket: None,
     }
@@ -1830,7 +1837,7 @@ impl dispatch::AdapterInterface for WebAdapter {
     }
 
     fn get_info(&self) -> crate::AdapterInfo {
-        map_adapter_info(&self.inner.info())
+        map_adapter_info(self.inner.info())
     }
 
     fn get_texture_format_features(
@@ -1892,7 +1899,7 @@ impl dispatch::DeviceInterface for WebDevice {
     }
 
     fn adapter_info(&self) -> crate::AdapterInfo {
-        map_adapter_info(&self.inner.adapter_info())
+        map_adapter_info(self.inner.adapter_info())
     }
 
     fn create_shader_module(
